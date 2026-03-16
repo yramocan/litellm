@@ -217,10 +217,12 @@ class ComplexityRouter(CustomLogger):
             - score: The raw weighted score
             - signals: List of triggered signals for debugging
         """
-        # Score based on user message only. The system prompt is constant across
-        # requests (e.g. agent frameworks inject the same large prompt every time),
-        # so including it would push every request to the same tier regardless of
-        # what the user actually asked.
+        # Combine text for analysis.
+        # System prompt is intentionally included in code/technical/simple scoring
+        # because it provides deployment-level context (e.g., "You are a Python assistant"
+        # signals that code-capable models are appropriate). Reasoning markers use
+        # user_text only to prevent system prompts from forcing REASONING tier.
+        full_text = f"{system_prompt or ''} {prompt}".lower()
         user_text = prompt.lower()
 
         # Estimate tokens
@@ -228,7 +230,7 @@ class ComplexityRouter(CustomLogger):
 
         # Score all dimensions, capturing match counts where needed
         code_score, _ = self._score_keyword_match(
-            user_text,
+            full_text,
             self.code_keywords,
             "codePresence",
             "code",
@@ -244,7 +246,7 @@ class ComplexityRouter(CustomLogger):
             (0, 0.7, 1.0),
         )
         technical_score, _ = self._score_keyword_match(
-            user_text,
+            full_text,
             self.technical_keywords,
             "technicalTerms",
             "technical",
@@ -252,7 +254,7 @@ class ComplexityRouter(CustomLogger):
             (0, 0.5, 1.0),
         )
         simple_score, _ = self._score_keyword_match(
-            user_text,
+            full_text,
             self.simple_keywords,
             "simpleIndicators",
             "simple",
@@ -266,7 +268,7 @@ class ComplexityRouter(CustomLogger):
             reasoning_score,
             technical_score,
             simple_score,
-            self._score_multi_step(user_text),
+            self._score_multi_step(full_text),
             self._score_question_complexity(prompt),
         ]
 
