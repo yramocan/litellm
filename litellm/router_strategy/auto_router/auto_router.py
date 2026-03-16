@@ -85,7 +85,7 @@ class AutoRouter(CustomLogger):
         self,
         model: str,
         request_kwargs: Dict,
-        messages: Optional[List[Dict[str, str]]] = None,
+        messages: Optional[List[Union[Dict[str, Any], Any]]] = None,
         input: Optional[Union[str, List]] = None,
         specific_deployment: Optional[bool] = False,
     ) -> Optional["PreRoutingHookResponse"]:
@@ -119,15 +119,28 @@ class AutoRouter(CustomLogger):
                 auto_sync=self.auto_sync_value,
             )
 
-        user_message: Dict[str, str] = messages[-1]
-        message_content: str = user_message.get("content", "")
+        user_message = messages[-1]
+        if hasattr(user_message, "content"):
+            message_content = user_message.content or ""
+        elif isinstance(user_message, dict):
+            content = user_message.get("content", "")
+            if isinstance(content, list):
+                text_parts = [
+                    p.get("text", "") for p in content
+                    if isinstance(p, dict) and p.get("type") == "text"
+                ]
+                message_content = " ".join(text_parts).strip()
+            else:
+                message_content = content if isinstance(content, str) else ""
+        else:
+            message_content = ""
         route_choice: Optional[Union[RouteChoice, List[RouteChoice]]] = self.routelayer(
             text=message_content
         )
         verbose_router_logger.debug(f"route_choice: {route_choice}")
         if isinstance(route_choice, RouteChoice):
             model = route_choice.name or self.default_model
-        elif isinstance(route_choice, list):
+        elif isinstance(route_choice, list) and len(route_choice) > 0:
             model = route_choice[0].name or self.default_model
 
         return PreRoutingHookResponse(
